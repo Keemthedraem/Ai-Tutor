@@ -31,6 +31,7 @@ from google.genai import types  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from tutor import root_agent  # noqa: E402
+from tutor.agents import is_timeout  # noqa: E402
 
 log = logging.getLogger("ai-tutor")
 logging.basicConfig(level=logging.INFO)
@@ -40,7 +41,7 @@ STATIC = Path(__file__).parent / "static"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 MAX_MESSAGE_CHARS = 4000
 RATE_LIMIT = int(os.getenv("MESSAGES_PER_MINUTE", "8"))  # per user, protects the free Gemini quota
-REPLY_TIMEOUT = int(os.getenv("REPLY_TIMEOUT_SECONDS", "90"))  # give up on a reply after this long
+REPLY_TIMEOUT = int(os.getenv("REPLY_TIMEOUT_SECONDS", "120"))  # give up on a reply after this long
 
 
 def database_url() -> str:
@@ -229,7 +230,12 @@ async def chat(body: ChatIn):
             raise HTTPException(502, "The AI model rejected the request. Check the GOOGLE_API_KEY and GEMINI_MODEL settings.")
         except genai_errors.ServerError as e:
             log.warning("Gemini server error: %s", e)
-            raise HTTPException(503, "The AI model is temporarily unavailable. Please try again shortly.")
+            raise HTTPException(503, "The AI models are busy right now. Please try again in a minute.")
+        except Exception as e:
+            if not is_timeout(e):
+                raise
+            log.warning("Every model timed out: %r", e)
+            raise HTTPException(504, "The AI models are very slow right now. Please try again in a minute.")
         log.info("Replied in %.1fs", time.monotonic() - started)
 
     if result["error"]:

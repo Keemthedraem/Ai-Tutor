@@ -30,9 +30,18 @@ FALLBACK_MODELS = [m.strip() for m in os.getenv(
 _TEST_BASE_URL = os.getenv("GEMINI_BASE_URL") or None
 
 
-# Model name -> time until which it's skipped after answering "busy" (shared by all agents)
+# Give up on a single model call after this long and try the next model
+CALL_TIMEOUT_SECONDS = int(os.getenv("MODEL_CALL_TIMEOUT_SECONDS", "25"))
+
+# Model name -> time until which it's skipped after failing (shared by all agents)
 _busy_until: dict[str, float] = {}
 BUSY_COOLDOWN_SECONDS = 60
+MISSING_COOLDOWN_SECONDS = 3600  # a model name the API doesn't recognize
+
+
+def is_timeout(e: BaseException) -> bool:
+    """True for any network timeout (the HTTP library's own types, or Python's)."""
+    return isinstance(e, TimeoutError) or "Timeout" in type(e).__name__
 
 
 class FallbackGemini(Gemini):
@@ -48,18 +57,31 @@ class FallbackGemini(Gemini):
         models = [m for m in candidates if _busy_until.get(m, 0) <= now] or candidates
         for i, name in enumerate(models):
             llm_request.model = name
+            if llm_request.config:  # per-call time limit, so one slow model can't stall the reply
+                llm_request.config.http_options = llm_request.config.http_options or types.HttpOptions()
+                llm_request.config.http_options.timeout = CALL_TIMEOUT_SECONDS * 1000
+            started = time.monotonic()
             try:
                 async for response in super().generate_content_async(llm_request, stream):
                     yield response
+                log.info("Model %s answered in %.1fs", name, time.monotonic() - started)
                 return
-            except (genai_errors.ServerError, genai_errors.ClientError) as e:
-                busy = isinstance(e, genai_errors.ServerError) or getattr(e, "code", None) == 429
-                if not busy:
+            except Exception as e:  # noqa: BLE001 (sorted below)
+                code = getattr(e, "code", None)
+                if isinstance(e, genai_errors.ClientError):
+                    if code not in (404, 429):
+                        raise  # e.g. a bad API key: switching models won't help
+                elif not (isinstance(e, genai_errors.ServerError) or is_timeout(e)):
                     raise
-                _busy_until[name] = time.monotonic() + BUSY_COOLDOWN_SECONDS
+                reason = "timed out" if code is None else f"error {code}"
+                cooldown = MISSING_COOLDOWN_SECONDS if code == 404 else BUSY_COOLDOWN_SECONDS
+                _busy_until[name] = time.monotonic() + cooldown
                 if i == len(models) - 1:
+                    log.warning("Model %s %s after %.1fs; no models left to try", name, reason,
+                                time.monotonic() - started)
                     raise
-                log.warning("Model %s is busy (%s); trying %s", name, getattr(e, "code", "?"), models[i + 1])
+                log.warning("Model %s %s after %.1fs; trying %s", name, reason,
+                            time.monotonic() - started, models[i + 1])
 
 
 def _model() -> Gemini:

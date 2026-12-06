@@ -20,8 +20,11 @@ def client(tmp_path_factory):
         "GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}",
         "DATABASE_URL": "",
         "MESSAGES_PER_MINUTE": "100",
-        "GEMINI_MODEL": "gemini-busy",          # always "overloaded" in the fake server...
-        "GEMINI_FALLBACK_MODELS": "gemini-ok",  # ...so every reply proves the fallback works
+        # The fake server makes the first three models slow, overloaded and missing,
+        # so replies only work if the tutor falls back to "gemini-ok"
+        "GEMINI_MODEL": "gemini-slow",
+        "GEMINI_FALLBACK_MODELS": "gemini-busy,gemini-missing,gemini-ok",
+        "MODEL_CALL_TIMEOUT_SECONDS": "1",
     })
     os.chdir(tmp_path_factory.mktemp("db"))  # SQLite file lands in a temp folder
     for mod in ["tutor.agents", "tutor", "app.main"]:
@@ -50,9 +53,13 @@ def test_page_and_health(client):
     assert client.get("/healthz").json() == {"ok": True}
 
 
-def test_falls_back_when_model_is_busy(client):
+def test_falls_back_when_models_are_slow_busy_or_missing(client):
+    import time
     s = new_session(client, "user_fallbk1")
     assert say(client, "user_fallbk1", s, "hello")["reply"].startswith("FAKE TUTOR")
+    started = time.monotonic()  # failed models are now skipped, so the next reply is quick
+    assert say(client, "user_fallbk1", s, "hello again")["reply"].startswith("FAKE TUTOR")
+    assert time.monotonic() - started < 1
 
 
 def test_remembers_the_conversation(client):

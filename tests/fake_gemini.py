@@ -5,10 +5,12 @@ It answers like Gemini's generateContent endpoint:
 - "notes" in the message     -> asks to call the study_notes tool
 - after a tool result        -> a tutor reply that includes the tool's output
 - otherwise                  -> a reply saying how many user turns it can see (proves memory)
-- any model named "gemini-busy" answers 503 "high demand", to test switching to a fallback model
+- model "gemini-busy" answers 503 "high demand", "gemini-missing" answers 404, and
+  "gemini-slow" takes 5 seconds: used to test switching to a fallback model
 """
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -37,6 +39,17 @@ def _reply(req: dict) -> dict:
 class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if "gemini-slow" in self.path:
+            time.sleep(5)
+        if "gemini-missing" in self.path:
+            data = json.dumps({"error": {"code": 404, "message": "models/gemini-missing is not found.",
+                                         "status": "NOT_FOUND"}}).encode()
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if "gemini-busy" in self.path:
             data = json.dumps({"error": {"code": 503, "message": "This model is currently experiencing high demand.",
                                          "status": "UNAVAILABLE"}}).encode()
