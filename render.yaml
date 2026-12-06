@@ -1,0 +1,19 @@
+# Render Blueprint: Render reads this file when you choose New → Blueprint.
+# It asks you for the two secret values marked `sync: false`.
+services:
+  - type: web
+    name: ai-tutor
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: GOOGLE_API_KEY        # your free key from Google AI Studio
+        sync: false
+      - key: DATABASE_URL          # your Supabase "Session pooler" connection string
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GOOGLE_GENAI_USE_VERTEXAI
+        value: "FALSE"
