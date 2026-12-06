@@ -4,7 +4,7 @@
 
 An AI tutor that explains any subject step by step, checks your understanding, quizzes you and writes study notes. It **remembers each conversation**, and **many users can use it at once** with their conversations kept separate.
 
-**🔗 Live demo:** _add your Render link here_ *(free hosting: may take ~1 min to wake up on first visit)*
+**🔗 Live demo:https://ai-tutor-r9si.onrender.com
 
 ![AI Tutor](docs/screenshot-welcome.png)
 
