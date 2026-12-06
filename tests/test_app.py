@@ -20,6 +20,8 @@ def client(tmp_path_factory):
         "GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}",
         "DATABASE_URL": "",
         "MESSAGES_PER_MINUTE": "100",
+        "GEMINI_MODEL": "gemini-busy",          # always "overloaded" in the fake server...
+        "GEMINI_FALLBACK_MODELS": "gemini-ok",  # ...so every reply proves the fallback works
     })
     os.chdir(tmp_path_factory.mktemp("db"))  # SQLite file lands in a temp folder
     for mod in ["tutor.agents", "tutor", "app.main"]:
@@ -46,6 +48,11 @@ def say(client, user, session, text):
 def test_page_and_health(client):
     assert client.get("/").status_code == 200
     assert client.get("/healthz").json() == {"ok": True}
+
+
+def test_falls_back_when_model_is_busy(client):
+    s = new_session(client, "user_fallbk1")
+    assert say(client, "user_fallbk1", s, "hello")["reply"].startswith("FAKE TUTOR")
 
 
 def test_remembers_the_conversation(client):

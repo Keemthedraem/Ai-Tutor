@@ -56,14 +56,36 @@ async function loadSessions() {
   const list = await api("/api/sessions?user_id=" + USER_ID);
   els.sessions.innerHTML = "";
   for (const s of list) {
-    const b = document.createElement("button");
-    b.textContent = s.title;
-    b.title = s.title;
-    b.className = s.id === current ? "active" : "";
-    b.onclick = () => openSession(s.id);
-    els.sessions.appendChild(b);
+    const row = document.createElement("div");
+    row.className = "session-row" + (s.id === current ? " active" : "");
+    const open = document.createElement("button");
+    open.className = "session-open";
+    open.textContent = s.title;
+    open.title = s.title;
+    open.onclick = () => openSession(s.id);
+    const del = document.createElement("button");
+    del.className = "session-delete";
+    del.textContent = "×";
+    del.title = "Delete conversation";
+    del.setAttribute("aria-label", "Delete conversation: " + s.title);
+    del.onclick = (e) => { e.stopPropagation(); deleteSession(s.id, s.title); };
+    row.append(open, del);
+    els.sessions.appendChild(row);
   }
   return list;
+}
+
+async function deleteSession(id, title) {
+  if (!confirm(`Delete "${title}"? This can't be undone.`)) return;
+  try {
+    await api(`/api/sessions/${id}?user_id=${USER_ID}`, { method: "DELETE" });
+  } catch (e) { addMessage("error", e.message); return; }
+  if (id === current) {
+    setCurrent(null);
+    try { localStorage.removeItem("tutor_session_id"); } catch {}
+    clearMessages(); els.title.textContent = "New conversation";
+  }
+  await loadSessions();
 }
 
 function setCurrent(id) {
@@ -128,14 +150,7 @@ els.input.addEventListener("keydown", (e) => {
 els.input.addEventListener("input", autosize);
 els.newChat.onclick = () => newSession().catch((e) => addMessage("error", e.message));
 els.menu.onclick = () => els.sidebar.classList.toggle("open");
-els.del.onclick = async () => {
-  if (!current || !confirm("Delete this conversation? This can't be undone.")) return;
-  await api(`/api/sessions/${current}?user_id=${USER_ID}`, { method: "DELETE" });
-  setCurrent(null);
-  try { localStorage.removeItem("tutor_session_id"); } catch {}
-  clearMessages(); els.title.textContent = "New conversation";
-  await loadSessions();
-};
+els.del.onclick = () => current && deleteSession(current, els.title.textContent);
 document.querySelectorAll(".starters button").forEach((b) => (b.onclick = () => send(b.dataset.prompt)));
 
 // Start: reopen the last conversation if there is one

@@ -19,11 +19,17 @@ body { display: flex; background: var(--bg); color: var(--text); }
 .logo { margin-right: 4px; }
 .list-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 10px 6px 2px; }
 #sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-#sessions button { text-align: left; background: none; border: 0; color: var(--text); padding: 9px 10px;
-                   border-radius: 8px; cursor: pointer; font: inherit; font-size: 14px;
-                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#sessions button:hover { background: var(--bg); }
-#sessions button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.session-row { display: flex; align-items: center; border-radius: 8px; }
+.session-row:hover { background: var(--bg); }
+.session-row.active { background: var(--accent-soft); }
+.session-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); padding: 9px 10px;
+                font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-row.active .session-open { color: var(--accent); font-weight: 600; }
+.session-delete { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 10px;
+                  border-radius: 6px; opacity: 0; }
+.session-row:hover .session-delete, .session-row.active .session-delete, .session-delete:focus { opacity: 1; }
+.session-delete:hover { color: var(--danger); }
+@media (hover: none) { .session-delete { opacity: 1; } }
 .fine { font-size: 12px; color: var(--muted); line-height: 1.4; margin: 6px; }
 
 /* Main */
